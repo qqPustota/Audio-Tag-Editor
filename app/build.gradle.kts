@@ -1,11 +1,10 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
     namespace = "com.qqpustota.audiotageditor"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.qqpustota.audiotageditor"
         minSdk = 29
@@ -19,7 +18,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
