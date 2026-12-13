@@ -146,6 +146,7 @@ private fun EditorScreen() {
                         resolver.update(destination, publish, null, null)
                         // Replace an older export with the same name only after the new copy is safely published.
                         val newId = destination.lastPathSegment?.substringAfterLast('/')?.toLongOrNull()
+                        val oldIds = mutableListOf<Long>()
                         resolver.query(
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                             arrayOf(MediaStore.MediaColumns._ID),
@@ -156,13 +157,14 @@ private fun EditorScreen() {
                             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                             while (cursor.moveToNext()) {
                                 val existingId = cursor.getLong(idColumn)
-                                if (existingId != newId) {
-                                    resolver.delete(
-                                        Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existingId.toString()),
-                                        null, null
-                                    )
-                                }
+                                if (existingId != newId) oldIds += existingId
                             }
+                        }
+                        oldIds.forEach { existingId ->
+                            resolver.delete(
+                                Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existingId.toString()),
+                                null, null
+                            )
                         }
                     } catch (e: Exception) {
                         resolver.delete(destination, null, null)
@@ -192,7 +194,7 @@ private fun EditorScreen() {
                         }
                     },
                     actions = {
-                        IconButton(onClick = { openAudio.launch(arrayOf("audio/mpeg", "audio/flac", "audio/ogg", "audio/opus", "application/octet-stream")) }) {
+                        IconButton(onClick = { openAudio.launch(arrayOf("audio/*", "application/octet-stream")) }) {
                             Icon(Icons.Default.FolderOpen, "Открыть файл", tint = Cyan)
                         }
                     },
@@ -261,7 +263,7 @@ private fun EditorScreen() {
                 if (workingFile == null) {
                     item {
                         Button(
-                            onClick = { openAudio.launch(arrayOf("audio/mpeg", "audio/flac", "audio/ogg", "audio/opus", "application/octet-stream")) },
+                            onClick = { openAudio.launch(arrayOf("audio/*", "application/octet-stream")) },
                             modifier = Modifier.fillMaxWidth().height(58.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Panel2)
