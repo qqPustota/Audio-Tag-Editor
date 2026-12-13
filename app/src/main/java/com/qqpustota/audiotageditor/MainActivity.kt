@@ -55,6 +55,17 @@ private val Cyan = Color(0xFF35D9E8)
 private val Violet = Color(0xFF9B6BFF)
 private val Muted = Color(0xFF91A0BB)
 private val technicalKeys = setOf("FORMAT", "BITRATE", "SAMPLERATE", "CHANNELS", "DURATION_SEC", "BITS_PER_SAMPLE", "FILESIZE", "CODEC", "LENGTH")
+private val standardEditableTags = listOf(
+    "TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "GENRE", "DATE", "YEAR",
+    "TRACKNUMBER", "TRACKTOTAL", "DISCNUMBER", "DISCTOTAL", "COMPOSER",
+    "LYRICIST", "LYRICS", "UNSYNCEDLYRICS", "CONDUCTOR", "PERFORMER", "BAND",
+    "PUBLISHER", "LABEL", "COPYRIGHT", "COMMENT", "DESCRIPTION", "MOOD",
+    "BPM", "ISRC", "LANGUAGE", "GROUPING", "SUBTITLE", "ORIGINALARTIST",
+    "REMIXER", "ARRANGER", "PRODUCER", "ENGINEER", "MIXER", "DJMIXER",
+    "MEDIA", "CATALOGNUMBER", "BARCODE", "ENCODEDBY", "WEBSITE", "URL",
+    "LICENSE", "COMPILATION", "WORK", "MOVEMENT", "MOVEMENTNUMBER",
+    "SHOW", "EPISODE_ID", "NETWORK", "PODCAST", "PODCASTURL"
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -282,16 +293,16 @@ private fun EditorScreen() {
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF07111F), disabledContainerColor = Panel2, disabledContentColor = Color.White)
                         ) {
-                            Icon(Icons.Default.AudioFile, null, tint = Cyan)
+                            Icon(Icons.Default.AudioFile, null, tint = Color(0xFF07111F))
                             Spacer(Modifier.width(10.dp))
                             Text("ВЫБРАТЬ АУДИОФАЙЛ", color = Color(0xFF07111F), fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 } else {
                     item { SectionTitle("МЕТАДАННЫЕ", "${tags.keys.count { it !in technicalKeys }} полей") }
-                    val common = listOf("TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "GENRE", "DATE", "YEAR", "TRACKNUMBER", "DISCNUMBER", "COMPOSER", "COMMENT", "LYRICS")
-                    val keys = (common.filter { tags.containsKey(it) || it in setOf("TITLE", "ARTIST", "ALBUM", "GENRE", "DATE", "TRACKNUMBER") } +
-                        tags.keys.filter { it !in common && it !in technicalKeys }.sorted()).distinct()
+                    // Show a broad set of standard editable fields even when the source file has no value yet.
+                    // Keep any additional keys discovered in the file so format-specific tags remain editable.
+                    val keys = (standardEditableTags + tags.keys.filter { it !in standardEditableTags && it !in technicalKeys }.sorted()).distinct()
                     items(keys, key = { it }) { key ->
                         TagField(key, tags[key].orEmpty()) { newValue ->
                             tags = tags.toMutableMap().apply { put(key, newValue) }
@@ -381,8 +392,8 @@ private fun TagField(key: String, value: String, onChange: (String) -> Unit) {
         OutlinedTextField(
             value = text, onValueChange = { text = it; onChange(it) },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = key != "LYRICS" && key != "COMMENT" && key != "DESCRIPTION",
-            minLines = if (key == "LYRICS" || key == "COMMENT" || key == "DESCRIPTION") 3 else 1,
+            singleLine = key !in setOf("LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION"),
+            minLines = if (key in setOf("LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION")) 4 else 1,
             placeholder = { Text("Не указано", color = Muted.copy(alpha = .6f)) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
