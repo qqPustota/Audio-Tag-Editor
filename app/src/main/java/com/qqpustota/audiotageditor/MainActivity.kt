@@ -64,6 +64,7 @@ private fun EditorScreen() {
     var workingFile by remember { mutableStateOf<File?>(null) }
     var tags by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var artwork by remember { mutableStateOf<ByteArray?>(null) }
+    var artworkMime by remember { mutableStateOf("image/jpeg") }
     var status by remember { mutableStateOf("Выберите аудиофайл для начала") }
     var busy by remember { mutableStateOf(false) }
     var showTechnical by remember { mutableStateOf(false) }
@@ -86,13 +87,14 @@ private fun EditorScreen() {
                         file.outputStream().use { output -> input.copyTo(output) }
                     } ?: throw IllegalStateException("Не удалось открыть выбранный файл")
                     val metadata = TagLib.getMetadata(file.absolutePath).toMap()
-                    val cover = TagLib.getArtwork(file.absolutePath)?.firstOrNull()?.data
-                    Triple(name, file, Pair(metadata, cover))
+                    val cover = TagLib.getArtwork(file.absolutePath)?.firstOrNull()
+                    Triple(name, file, Triple(metadata, cover?.data, cover?.mimeType))
                 }
                 sourceName = loaded.first
                 workingFile = loaded.second
                 tags = loaded.third.first
                 artwork = loaded.third.second
+                artworkMime = loaded.third.third ?: "image/jpeg"
                 status = "Загружено · ${loaded.third.first.size} полей"
             } catch (e: Exception) {
                 errorMessage = e.message ?: "Не удалось прочитать файл"
@@ -105,6 +107,7 @@ private fun EditorScreen() {
             artwork = withContext(Dispatchers.IO) {
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }
+            artworkMime = context.contentResolver.getType(uri) ?: "image/jpeg"
         }
     }
 
@@ -120,7 +123,7 @@ private fun EditorScreen() {
                     tags.filterKeys { it !in technicalKeys }.forEach { (key, value) -> editableTags[key] = value }
                     check(TagLib.setMetadata(file.absolutePath, editableTags)) { "Не удалось записать метаданные." }
                     artwork?.let { bytes ->
-                        val mime = if (bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()) "image/png" else "image/jpeg"
+                        val mime = artworkMime.ifBlank { "image/jpeg" }
                         check(TagLib.setArtwork(file.absolutePath, bytes, mime, "")) { "Не удалось сохранить обложку." }
                     }
                     val mime = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
