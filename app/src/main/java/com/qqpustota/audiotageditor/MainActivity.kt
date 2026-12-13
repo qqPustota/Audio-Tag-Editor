@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import aman.taglib.TagLib
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,6 +68,7 @@ private fun EditorScreen() {
     var artworkMime by remember { mutableStateOf("image/jpeg") }
     var status by remember { mutableStateOf("Выберите аудиофайл для начала") }
     var busy by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var showTechnical by remember { mutableStateOf(false) }
     var showAddTag by remember { mutableStateOf(false) }
     var newTagName by remember { mutableStateOf("") }
@@ -116,6 +118,7 @@ private fun EditorScreen() {
         val name = sourceName ?: return
         scope.launch {
             busy = true
+            saving = true
             errorMessage = null
             try {
                 withContext(Dispatchers.IO) {
@@ -174,10 +177,23 @@ private fun EditorScreen() {
                         throw e
                     }
                 }
-                status = "Готово! Сохранено в Download/$name"
+                // Return to the clean start screen so another file can be selected immediately.
+                sourceName = null
+                workingFile = null
+                tags = emptyMap()
+                artwork = null
+                artworkMime = "image/jpeg"
+                showTechnical = false
+                showAddTag = false
+                newTagName = ""
+                newTagValue = ""
+                status = "Выберите аудиофайл для начала"
             } catch (e: Exception) {
                 errorMessage = e.message ?: "Ошибка сохранения"
-            } finally { busy = false }
+            } finally {
+                busy = false
+                saving = false
+            }
         }
     }
 
@@ -194,11 +210,6 @@ private fun EditorScreen() {
                         Column {
                             Text("AUDIO TAG", fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 18.sp)
                             Text("EDITOR", color = Cyan, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { openAudio.launch(arrayOf("audio/*", "application/octet-stream")) }) {
-                            Icon(Icons.Default.FolderOpen, "Открыть файл", tint = Cyan)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
@@ -248,7 +259,7 @@ private fun EditorScreen() {
                         }
                     }
                 }
-                item {
+                if (workingFile != null) item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(76.dp).clip(RoundedCornerShape(17.dp)).background(Panel2), contentAlignment = Alignment.Center) {
                             val bitmap = remember(artwork) { artwork?.let(::decodeArtworkPreview) }
@@ -269,11 +280,11 @@ private fun EditorScreen() {
                             onClick = { openAudio.launch(arrayOf("audio/*", "application/octet-stream")) },
                             modifier = Modifier.fillMaxWidth().height(58.dp),
                             shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Panel2)
+                            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF07111F), disabledContainerColor = Panel2, disabledContentColor = Color.White)
                         ) {
                             Icon(Icons.Default.AudioFile, null, tint = Cyan)
                             Spacer(Modifier.width(10.dp))
-                            Text("ВЫБРАТЬ АУДИОФАЙЛ", fontWeight = FontWeight.Bold)
+                            Text("ВЫБРАТЬ АУДИОФАЙЛ", color = Color(0xFF07111F), fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 } else {
@@ -312,6 +323,23 @@ private fun EditorScreen() {
                 if (errorMessage != null) item {
                     Text(errorMessage!!, color = Color(0xFFFF7B86), fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().background(Color(0xFF3B1D2B), RoundedCornerShape(12.dp)).padding(12.dp))
+                }
+            }
+        }
+    }
+
+    if (saving) Dialog(onDismissRequest = {}) {
+        Surface(shape = RoundedCornerShape(22.dp), color = Panel, tonalElevation = 8.dp) {
+            Row(
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                CircularProgressIndicator(color = Cyan, strokeWidth = 3.dp)
+                Column {
+                    Text("Сохраняем файл", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Пожалуйста, подождите…", color = Muted, fontSize = 12.sp)
                 }
             }
         }
