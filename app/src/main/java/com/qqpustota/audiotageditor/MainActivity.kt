@@ -144,6 +144,26 @@ private fun EditorScreen() {
                         } ?: throw IllegalStateException("Не удалось записать результат")
                         val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                         resolver.update(destination, publish, null, null)
+                        // Replace an older export with the same name only after the new copy is safely published.
+                        val newId = destination.lastPathSegment?.substringAfterLast('/')?.toLongOrNull()
+                        resolver.query(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            arrayOf(MediaStore.MediaColumns._ID),
+                            MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                            arrayOf(name, Environment.DIRECTORY_DOWNLOADS + "/"),
+                            null
+                        )?.use { cursor ->
+                            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                            while (cursor.moveToNext()) {
+                                val existingId = cursor.getLong(idColumn)
+                                if (existingId != newId) {
+                                    resolver.delete(
+                                        Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existingId.toString()),
+                                        null, null
+                                    )
+                                }
+                            }
+                        }
                     } catch (e: Exception) {
                         resolver.delete(destination, null, null)
                         throw e
