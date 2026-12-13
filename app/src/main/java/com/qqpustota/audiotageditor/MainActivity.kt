@@ -89,6 +89,10 @@ private fun EditorScreen() {
     var newTagValue by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val metadataKeys = remember(tags.keys.toSet()) {
+        (standardEditableTags + tags.keys.filter { it !in standardEditableTags && it !in technicalKeys }.sorted()).distinct()
+    }
+
     val openAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
@@ -309,8 +313,7 @@ private fun EditorScreen() {
                     item { SectionTitle("МЕТАДАННЫЕ", "${tags.keys.count { it !in technicalKeys }} полей") }
                     // Show a broad set of standard editable fields even when the source file has no value yet.
                     // Keep any additional keys discovered in the file so format-specific tags remain editable.
-                    val keys = remember(tags.keys.toSet()) { (standardEditableTags + tags.keys.filter { it !in standardEditableTags && it !in technicalKeys }.sorted()).distinct() }
-                    items(keys, key = { it }, contentType = { "metadata-field" }) { key ->
+                    items(metadataKeys, key = { it }, contentType = { "metadata-field" }) { key ->
                         TagField(key, tags[key].orEmpty()) { newValue ->
                             tags[key] = newValue
                         }
