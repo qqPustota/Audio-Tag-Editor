@@ -1,0 +1,349 @@
+package com.qqpustota.audiotageditor
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import aman.taglib.TagLib
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { EditorScreen() }
+    }
+}
+
+private val Ink = Color(0xFF090D1B)
+private val Panel = Color(0xFF141B2D)
+private val Panel2 = Color(0xFF1B2540)
+private val Cyan = Color(0xFF35D9E8)
+private val Violet = Color(0xFF9B6BFF)
+private val Muted = Color(0xFF91A0BB)
+private val technicalKeys = setOf("FORMAT", "BITRATE", "SAMPLERATE", "CHANNELS", "DURATION_SEC", "BITS_PER_SAMPLE", "FILESIZE", "CODEC", "LENGTH")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditorScreen() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sourceName by remember { mutableStateOf<String?>(null) }
+    var workingFile by remember { mutableStateOf<File?>(null) }
+    var tags by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var artwork by remember { mutableStateOf<ByteArray?>(null) }
+    var status by remember { mutableStateOf("Выберите аудиофайл для начала") }
+    var busy by remember { mutableStateOf(false) }
+    var showTechnical by remember { mutableStateOf(false) }
+    var showAddTag by remember { mutableStateOf(false) }
+    var newTagName by remember { mutableStateOf("") }
+    var newTagValue by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val openAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            errorMessage = null
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val name = queryName(context, uri) ?: "audio_file"
+                    val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    require(extension in setOf("mp3", "flac", "ogg", "opus")) { "Поддерживаются только MP3, FLAC, OGG и OPUS." }
+                    val file = File(context.cacheDir, "audio_tag_editor_working.$extension")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        file.outputStream().use { output -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("Не удалось открыть выбранный файл")
+                    val metadata = TagLib.getMetadata(file.absolutePath).toMap()
+                    val cover = TagLib.getArtwork(file.absolutePath)?.firstOrNull()?.data
+                    Triple(name, file, Pair(metadata, cover))
+                }
+                sourceName = loaded.first
+                workingFile = loaded.second
+                tags = loaded.third.first
+                artwork = loaded.third.second
+                status = "Загружено · ${loaded.third.first.size} полей"
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Не удалось прочитать файл"
+            } finally { busy = false }
+        }
+    }
+
+    val openCover = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            artwork = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }
+        }
+    }
+
+    fun saveFile() {
+        val file = workingFile ?: return
+        val name = sourceName ?: return
+        scope.launch {
+            busy = true
+            errorMessage = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val editableTags = HashMap<String, String>()
+                    tags.filterKeys { it !in technicalKeys }.forEach { (key, value) -> editableTags[key] = value }
+                    check(TagLib.setMetadata(file.absolutePath, editableTags)) { "Не удалось записать метаданные." }
+                    artwork?.let { bytes ->
+                        val mime = if (bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()) "image/png" else "image/jpeg"
+                        check(TagLib.setArtwork(file.absolutePath, bytes, mime, "")) { "Не удалось сохранить обложку." }
+                    }
+                    val mime = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+                        "mp3" -> "audio/mpeg"
+                        "flac" -> "audio/flac"
+                        "opus" -> "audio/opus"
+                        else -> "audio/ogg"
+                    }
+                    val resolver = context.contentResolver
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Не удалось создать файл в Download")
+                    try {
+                        resolver.openOutputStream(destination, "w")?.use { output ->
+                            file.inputStream().use { input -> input.copyTo(output) }
+                        } ?: throw IllegalStateException("Не удалось записать результат")
+                        val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                        resolver.update(destination, publish, null, null)
+                    } catch (e: Exception) {
+                        resolver.delete(destination, null, null)
+                        throw e
+                    }
+                }
+                status = "Готово! Сохранено в Download/$name"
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Ошибка сохранения"
+            } finally { busy = false }
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = Ink, surface = Panel, surfaceVariant = Panel2,
+        primary = Cyan, secondary = Violet, onBackground = Color.White,
+        onSurface = Color.White, onSurfaceVariant = Muted
+    )) {
+        Scaffold(
+            containerColor = Ink,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("AUDIO TAG", fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 18.sp)
+                            Text("EDITOR", color = Cyan, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { openAudio.launch(arrayOf("audio/mpeg", "audio/flac", "audio/ogg", "audio/opus", "application/octet-stream")) }) {
+                            Icon(Icons.Default.FolderOpen, "Открыть файл", tint = Cyan)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
+                )
+            },
+            bottomBar = {
+                if (workingFile != null) Surface(color = Panel, tonalElevation = 8.dp) {
+                    Button(
+                        onClick = { saveFile() }, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).height(54.dp),
+                        shape = RoundedCornerShape(17.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Ink)
+                    ) {
+                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
+                        else Icon(Icons.Default.Save, null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("СОХРАНИТЬ В DOWNLOAD", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF172B50), Color(0xFF30204E), Color(0xFF102E3B))))
+                            .padding(18.dp)
+                    ) {
+                        Column {
+                            Text("МЕТАДАННЫЕ ТРЕКА", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(sourceName ?: "Твоя музыка — под контролем", fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(5.dp))
+                            Text(status, color = Muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(15.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("MP3", "FLAC", "OGG", "OPUS").forEach { label ->
+                                    Surface(color = Color.White.copy(alpha = .10f), shape = RoundedCornerShape(8.dp)) {
+                                        Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(76.dp).clip(RoundedCornerShape(17.dp)).background(Panel2), contentAlignment = Alignment.Center) {
+                            val bitmap = artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier = Modifier.fillMaxSize())
+                            else Icon(Icons.Default.Album, null, tint = Violet, modifier = Modifier.size(38.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Обложка альбома", fontWeight = FontWeight.Bold)
+                            Text("Добавь или замени изображение", color = Muted, fontSize = 12.sp)
+                            Text("ИЗМЕНИТЬ ОБЛОЖКУ", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { openCover.launch("image/*") }.padding(top = 8.dp))
+                        }
+                    }
+                }
+                if (workingFile == null) {
+                    item {
+                        Button(
+                            onClick = { openAudio.launch(arrayOf("audio/mpeg", "audio/flac", "audio/ogg", "audio/opus", "application/octet-stream")) },
+                            modifier = Modifier.fillMaxWidth().height(58.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Panel2)
+                        ) {
+                            Icon(Icons.Default.AudioFile, null, tint = Cyan)
+                            Spacer(Modifier.width(10.dp))
+                            Text("ВЫБРАТЬ АУДИОФАЙЛ", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    item { SectionTitle("МЕТАДАННЫЕ", "${tags.keys.count { it !in technicalKeys }} полей") }
+                    val common = listOf("TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "GENRE", "DATE", "YEAR", "TRACKNUMBER", "DISCNUMBER", "COMPOSER", "COMMENT", "LYRICS")
+                    val keys = (common.filter { tags.containsKey(it) || it in setOf("TITLE", "ARTIST", "ALBUM", "GENRE", "DATE", "TRACKNUMBER") } +
+                        tags.keys.filter { it !in common && it !in technicalKeys }.sorted()).distinct()
+                    items(keys, key = { it }) { key ->
+                        TagField(key, tags[key].orEmpty()) { newValue ->
+                            tags = tags.toMutableMap().apply { put(key, newValue) }
+                        }
+                    }
+                    item {
+                        OutlinedButton(onClick = { showAddTag = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                            Icon(Icons.Default.Add, null, tint = Cyan)
+                            Spacer(Modifier.width(7.dp))
+                            Text("ДОБАВИТЬ СВОЙ ТЕГ")
+                        }
+                    }
+                    item {
+                        TextButton(onClick = { showTechnical = !showTechnical }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(if (showTechnical) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Cyan)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (showTechnical) "Скрыть тех. информацию" else "Техническая информация")
+                        }
+                    }
+                    if (showTechnical) {
+                        items(tags.filterKeys { it in technicalKeys }.toList(), key = { it.first }) { entry ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(entry.first, color = Muted, fontSize = 12.sp)
+                                Text(entry.second, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                if (errorMessage != null) item {
+                    Text(errorMessage!!, color = Color(0xFFFF7B86), fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFF3B1D2B), RoundedCornerShape(12.dp)).padding(12.dp))
+                }
+            }
+        }
+    }
+
+    if (showAddTag) AlertDialog(
+        onDismissRequest = { showAddTag = false },
+        title = { Text("Новый метатег") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(newTagName, { newTagName = it.uppercase(Locale.ROOT).replace(" ", "_") }, label = { Text("Имя поля (например MOOD)") }, singleLine = true)
+                OutlinedTextField(newTagValue, { newTagValue = it }, label = { Text("Значение") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val key = newTagName.trim()
+                if (key.isNotEmpty() && key !in technicalKeys) tags = tags.toMutableMap().apply { put(key, newTagValue) }
+                newTagName = ""; newTagValue = ""; showAddTag = false
+            }) { Text("Добавить") }
+        },
+        dismissButton = { TextButton(onClick = { showAddTag = false }) { Text("Отмена") } }
+    )
+}
+
+@Composable
+private fun SectionTitle(title: String, subtitle: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(title, color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+        Text(subtitle, color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun TagField(key: String, value: String, onChange: (String) -> Unit) {
+    var text by remember(key, value) { mutableStateOf(value) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(key.replace('_', ' '), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
+        OutlinedTextField(
+            value = text, onValueChange = { text = it; onChange(it) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = key != "LYRICS" && key != "COMMENT" && key != "DESCRIPTION",
+            minLines = if (key == "LYRICS" || key == "COMMENT" || key == "DESCRIPTION") 3 else 1,
+            placeholder = { Text("Не указано", color = Muted.copy(alpha = .6f)) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = Panel2, unfocusedContainerColor = Panel2,
+                cursorColor = Cyan, focusedTextColor = Color.White, unfocusedTextColor = Color.White
+            ),
+            shape = RoundedCornerShape(10.dp)
+        )
+    }
+}
+
+private fun queryName(context: Context, uri: Uri): String? {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) return cursor.getString(0)
+    }
+    return uri.lastPathSegment?.substringAfterLast('/')
+}
