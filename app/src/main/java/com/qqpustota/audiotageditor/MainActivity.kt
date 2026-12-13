@@ -251,7 +251,7 @@ private fun EditorScreen() {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(76.dp).clip(RoundedCornerShape(17.dp)).background(Panel2), contentAlignment = Alignment.Center) {
-                            val bitmap = artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            val bitmap = remember(artwork) { artwork?.let(::decodeArtworkPreview) }
                             if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier = Modifier.fillMaxSize())
                             else Icon(Icons.Default.Album, null, tint = Violet, modifier = Modifier.size(38.dp))
                         }
@@ -371,4 +371,23 @@ private fun queryName(context: Context, uri: Uri): String? {
         if (cursor.moveToFirst()) return cursor.getString(0)
     }
     return uri.lastPathSegment?.substringAfterLast('/')
+}
+
+
+/** Decode cover art once per byte-array update and downsample oversized images for the small preview. */
+private fun decodeArtworkPreview(bytes: ByteArray): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    val maxPreviewSide = 512
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > maxPreviewSide ||
+        bounds.outHeight / sampleSize > maxPreviewSide) {
+        sampleSize *= 2
+    }
+    return BitmapFactory.decodeByteArray(
+        bytes, 0, bytes.size,
+        BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    )
 }
