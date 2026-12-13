@@ -1,10 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#15345F" android:pathData="M54,8 A46,46 0,1 0,54 100 A46,46 0,1 0,54 8" />
-    <path android:fillColor="#35D9E8" android:pathData="M42,25 L42,67 C37,64 29,65 25,71 C19,80 25,90 35,90 C43,90 49,84 49,76 L49,43 L70,37 L70,62 C65,59 57,61 53,67 C47,76 53,86 63,86 C71,86 77,80 77,72 L77,23 Z" />
-    <path android:fillColor="#9B6BFF" android:pathData="M61,62 L85,56 Q89,55 91,59 L98,76 Q99,79 96,82 L76,101 Q73,104 70,101 L51,84 Q48,81 51,78 Z" />
-    <path android:fillColor="#11152B" android:pathData="M84,67 A3.5,3.5 0,1 0,84 74 A3.5,3.5 0,1 0,84 67" />
-    <path android:fillColor="#30204E" android:pathData="M62,81 L83,88 L81,92 L60,85 Z M57,87 L76,94 L74,98 L55,91 Z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Compact audio equalizer -->
+    <path android:fillColor="#35D9E8"
+        android:pathData="M20,45 Q20,41 24,41 L28,41 Q32,41 32,45 L32,68 Q32,72 28,72 L24,72 Q20,72 20,68 Z" />
+    <path android:fillColor="#35D9E8"
+        android:pathData="M38,31 Q38,27 42,27 L46,27 Q50,27 50,31 L50,77 Q50,81 46,81 L42,81 Q38,81 38,77 Z" />
+    <path android:fillColor="#35D9E8"
+        android:pathData="M56,39 Q56,35 60,35 L64,35 Q68,35 68,39 L68,69 Q68,73 64,73 L60,73 Q56,73 56,69 Z" />
+
+    <!-- Music note -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M76,22 L76,57 C72,54 66,55 63,59 C59,65 63,72 70,72 C77,72 82,67 82,60 L82,39 L94,36 L94,52 C90,50 85,51 82,55 L82,27 Z" />
+
+    <!-- Tag badge -->
+    <path android:fillColor="#9B6BFF"
+        android:pathData="M31,76 L47,76 L61,90 L47,104 L31,88 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M39,81 A3,3 0,1 0,39 87 A3,3 0,1 0,39 81" />
 </vector>
