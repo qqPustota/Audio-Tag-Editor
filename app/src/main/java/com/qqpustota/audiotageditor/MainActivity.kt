@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -27,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.BitmapFactory
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -306,8 +309,8 @@ private fun EditorScreen() {
                     item { SectionTitle("МЕТАДАННЫЕ", "${tags.keys.count { it !in technicalKeys }} полей") }
                     // Show a broad set of standard editable fields even when the source file has no value yet.
                     // Keep any additional keys discovered in the file so format-specific tags remain editable.
-                    val keys = (standardEditableTags + tags.keys.filter { it !in standardEditableTags && it !in technicalKeys }.sorted()).distinct()
-                    items(keys, key = { it }) { key ->
+                    val keys = remember(tags.keys.toSet()) { (standardEditableTags + tags.keys.filter { it !in standardEditableTags && it !in technicalKeys }.sorted()).distinct() }
+                    items(keys, key = { it }, contentType = { "metadata-field" }) { key ->
                         TagField(key, tags[key].orEmpty()) { newValue ->
                             tags[key] = newValue
                         }
@@ -390,20 +393,46 @@ private fun SectionTitle(title: String, subtitle: String) {
 
 @Composable
 private fun TagField(key: String, value: String, onChange: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Text(key.replace('_', ' '), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
-        OutlinedTextField(
-            value = value, onValueChange = onChange,
+    val multiline = key in setOf("LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION")
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Panel)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    ) {
+        Text(
+            key.replace('_', ' '),
+            color = Muted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = .7.sp
+        )
+        Spacer(Modifier.height(7.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
             modifier = Modifier.fillMaxWidth(),
-            singleLine = key !in setOf("LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION"),
-            minLines = if (key in setOf("LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION")) 4 else 1,
-            placeholder = { Text("Не указано", color = Muted.copy(alpha = .6f)) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
-                focusedContainerColor = Panel2, unfocusedContainerColor = Panel2,
-                cursorColor = Cyan, focusedTextColor = Color.White, unfocusedTextColor = Color.White
+            singleLine = !multiline,
+            minLines = if (multiline) 4 else 1,
+            maxLines = if (multiline) 12 else 1,
+            textStyle = TextStyle(
+                color = Color.White,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
             ),
-            shape = RoundedCornerShape(10.dp)
+            cursorBrush = SolidColor(Cyan),
+            decorationBox = { innerTextField ->
+                Box(
+                    Modifier.fillMaxWidth()
+                        .background(Panel2, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    if (value.isEmpty()) {
+                        Text("Не указано", color = Muted.copy(alpha = .6f), fontSize = 14.sp)
+                    }
+                    innerTextField()
+                }
+            }
         )
     }
 }
