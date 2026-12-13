@@ -23,8 +23,8 @@ Android-приложение для редактирования метадан�
 Открой проект в Android Studio с Android SDK 35 или выполни:
 
 ```bash
-gradle :app:assembleDebug
-gradle :app:assembleRelease
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
 ```
 
 GitHub Actions собирает Debug и Release APK при push в main/master и публикует их как workflow artifact.
