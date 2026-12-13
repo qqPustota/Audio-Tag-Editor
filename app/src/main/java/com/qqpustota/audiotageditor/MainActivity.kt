@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,7 +75,7 @@ private fun EditorScreen() {
     val scope = rememberCoroutineScope()
     var sourceName by remember { mutableStateOf<String?>(null) }
     var workingFile by remember { mutableStateOf<File?>(null) }
-    var tags by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val tags = remember { mutableStateMapOf<String, String>() }
     var artwork by remember { mutableStateOf<ByteArray?>(null) }
     var artworkMime by remember { mutableStateOf("image/jpeg") }
     var status by remember { mutableStateOf("Выберите аудиофайл для начала") }
@@ -105,7 +106,8 @@ private fun EditorScreen() {
                 }
                 sourceName = loaded.first
                 workingFile = loaded.second
-                tags = loaded.third.first
+                tags.clear()
+                tags.putAll(loaded.third.first)
                 artwork = loaded.third.second
                 artworkMime = loaded.third.third ?: "image/jpeg"
                 status = "Загружено · ${loaded.third.first.size} полей"
@@ -127,6 +129,9 @@ private fun EditorScreen() {
     fun saveFile() {
         val file = workingFile ?: return
         val name = sourceName ?: return
+        val tagsToSave = tags.toMap()
+        val artworkToSave = artwork
+        val artworkMimeToSave = artworkMime
         scope.launch {
             busy = true
             saving = true
@@ -134,10 +139,10 @@ private fun EditorScreen() {
             try {
                 withContext(Dispatchers.IO) {
                     val editableTags = HashMap<String, String>()
-                    tags.filterKeys { it !in technicalKeys }.forEach { (key, value) -> editableTags[key] = value }
+                    tagsToSave.filterKeys { it !in technicalKeys }.forEach { (key, value) -> editableTags[key] = value }
                     check(TagLib.setMetadata(file.absolutePath, editableTags)) { "Не удалось записать метаданные." }
-                    artwork?.let { bytes ->
-                        val mime = artworkMime.ifBlank { "image/jpeg" }
+                    artworkToSave?.let { bytes ->
+                        val mime = artworkMimeToSave.ifBlank { "image/jpeg" }
                         check(TagLib.setArtwork(file.absolutePath, bytes, mime, "")) { "Не удалось сохранить обложку." }
                     }
                     val mime = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
@@ -191,7 +196,7 @@ private fun EditorScreen() {
                 // Return to the clean start screen so another file can be selected immediately.
                 sourceName = null
                 workingFile = null
-                tags = emptyMap()
+                tags.clear()
                 artwork = null
                 artworkMime = "image/jpeg"
                 showTechnical = false
@@ -305,7 +310,7 @@ private fun EditorScreen() {
                     val keys = (standardEditableTags + tags.keys.filter { it !in standardEditableTags && it !in technicalKeys }.sorted()).distinct()
                     items(keys, key = { it }) { key ->
                         TagField(key, tags[key].orEmpty()) { newValue ->
-                            tags = tags.toMutableMap().apply { put(key, newValue) }
+                            tags[key] = newValue
                         }
                     }
                     item {
@@ -368,7 +373,7 @@ private fun EditorScreen() {
         confirmButton = {
             TextButton(onClick = {
                 val key = newTagName.trim()
-                if (key.isNotEmpty() && key !in technicalKeys) tags = tags.toMutableMap().apply { put(key, newTagValue) }
+                if (key.isNotEmpty() && key !in technicalKeys) tags[key] = newTagValue
                 newTagName = ""; newTagValue = ""; showAddTag = false
             }) { Text("Добавить") }
         },
@@ -386,11 +391,10 @@ private fun SectionTitle(title: String, subtitle: String) {
 
 @Composable
 private fun TagField(key: String, value: String, onChange: (String) -> Unit) {
-    var text by remember(key, value) { mutableStateOf(value) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Text(key.replace('_', ' '), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
         OutlinedTextField(
-            value = text, onValueChange = { text = it; onChange(it) },
+            value = value, onValueChange = onChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = key !in setOf("LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION"),
             minLines = if (key in setOf("LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION")) 4 else 1,
