@@ -101,7 +101,7 @@ private fun EditorScreen() {
                 val loaded = withContext(Dispatchers.IO) {
                     val name = queryName(context, uri) ?: "audio_file"
                     val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                    require(extension in setOf("mp3", "flac", "ogg", "opus")) { "Поддерживаются только MP3, FLAC, OGG и OPUS." }
+                    require(extension in setOf("mp3", "flac", "ogg", "opus", "m4a")) { "Поддерживаются MP3, FLAC, OGG, OPUS и M4A." }
                     val file = File(context.cacheDir, "audio_tag_editor_working.$extension")
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         file.outputStream().use { output -> input.copyTo(output) }
@@ -155,7 +155,9 @@ private fun EditorScreen() {
                         "mp3" -> "audio/mpeg"
                         "flac" -> "audio/flac"
                         "opus" -> "audio/opus"
-                        else -> "audio/ogg"
+                        "m4a" -> "audio/mp4"
+                        "ogg" -> "audio/ogg"
+                        else -> "application/octet-stream"
                     }
                     val resolver = context.contentResolver
                     val values = ContentValues().apply {
@@ -272,7 +274,7 @@ private fun EditorScreen() {
                             Text(status, color = Muted, fontSize = 12.sp)
                             Spacer(Modifier.height(15.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("MP3", "FLAC", "OGG", "OPUS").forEach { label ->
+                                listOf("MP3", "FLAC", "OGG", "OPUS", "M4A").forEach { label ->
                                     Surface(color = Color.White.copy(alpha = .10f), shape = RoundedCornerShape(8.dp)) {
                                         Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
