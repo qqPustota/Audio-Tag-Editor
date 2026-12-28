@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "com.qqpustota.audiotageditor"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.qqpustota.audiotageditor"
         minSdk = 29
